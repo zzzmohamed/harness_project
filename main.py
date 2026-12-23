@@ -12,6 +12,8 @@ THINKING = "enabled"
 
 
 def roll_tool(sides: int) -> int:
+    if sides <=0:
+        raise ValueError(f"number must be greater than 0 , got {sides}")
     return random.randint(1,sides)
 
 
@@ -37,7 +39,8 @@ tools = [
                 "type": "object",
                 "properties": {
                     "sides": {
-                        "type": "number",
+                        "type": "integer",
+                        "minimum": 1,
                         "description": "The upper bound to the random number generator",
                     },
                 },
@@ -55,33 +58,28 @@ while True:
 
     messages.append({"role": "user", "content": user_input})
 
-    response = client.chat.completions.create(
-        model=MODEL,
-        messages=messages,
-        tools=tools,
-        reasoning_effort="high",
-        extra_body={"thinking": {"type": THINKING}},
-    )
-    
-    messages.append(response.choices[0].message)
-    if response.choices[0].message.tool_calls is not None:
-        tool_output = response.choices[0].message.tool_calls[0]
-        args_dict = json.loads(tool_output.function.arguments)
-        answer = roll_tool(args_dict["sides"])
-
-        #TODO: get actual return from function to put here   
-        messages.append({"role": "tool", "tool_call_id": tool_output.id, "content": str(answer)})
-
+    while True:
         response = client.chat.completions.create(
-                model=MODEL,
-                messages=messages,
-                tools=tools,
-                reasoning_effort="high",
-                extra_body={"thinking": {"type": THINKING}},
-            )
+            model=MODEL,
+            messages=messages,
+            tools=tools,
+            reasoning_effort="high",
+            extra_body={"thinking": {"type": THINKING}},
+        ) 
+        
         messages.append(response.choices[0].message)
+        if response.choices[0].message.tool_calls:
+            for tool_request in response.choices[0].message.tool_calls:
+            
+                try:
+                    args_dict = json.loads(tool_request.function.arguments)
+                    answer = roll_tool(args_dict["sides"])
+                    print("real")
+                    messages.append({"role": "tool", "tool_call_id": tool_request.id, "content": str(answer)})
+                except ValueError as error:
+                    messages.append({"role": "tool", "tool_call_id": tool_request.id, "content": str(error)})
+        else:
+            break
     system_output = response.choices[0].message.content
-
-
 
     print("system:> " , system_output)
