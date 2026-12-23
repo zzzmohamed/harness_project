@@ -8,7 +8,7 @@ BASE_URL = "https://api.deepseek.com"
 SYSTEM_PROMPT = "you are a helpful ai assistant"
 MODEL = "deepseek-flash"
 THINKING = "enabled"
-
+MAX_STEPS = 10
 
 
 def roll_tool(sides: int) -> int:
@@ -57,8 +57,11 @@ while True:
         break
 
     messages.append({"role": "user", "content": user_input})
-
+    c= 0
     while True:
+        if c>=MAX_STEPS:
+            break
+        c+=1
         response = client.chat.completions.create(
             model=MODEL,
             messages=messages,
@@ -70,16 +73,19 @@ while True:
         messages.append(response.choices[0].message)
         if response.choices[0].message.tool_calls:
             for tool_request in response.choices[0].message.tool_calls:
-            
                 try:
                     args_dict = json.loads(tool_request.function.arguments)
                     answer = roll_tool(args_dict["sides"])
-                    print("real")
+                    print(answer)
                     messages.append({"role": "tool", "tool_call_id": tool_request.id, "content": str(answer)})
                 except ValueError as error:
                     messages.append({"role": "tool", "tool_call_id": tool_request.id, "content": str(error)})
         else:
             break
-    system_output = response.choices[0].message.content
+    if c>=MAX_STEPS and response.choices[0].message.tool_calls:
+        system_output = f"stopped after {c} steps, exceeded step limit"
+        messages.append({"role": "assistant", "content": system_output})
+    else:
+        system_output = response.choices[0].message.content
 
     print("system:> " , system_output)
